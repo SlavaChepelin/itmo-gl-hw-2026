@@ -115,9 +115,11 @@ void Window::onRender() {
   glClear(GL_COLOR_BUFFER_BIT);
 
   float time = timer_.elapsed() / 1000.f;
+  float dpr = (float)devicePixelRatioF();
 
   program_->bind();
-  program_->setUniformValue(resolutionUniform_, QVector2D(width(), height()));
+  program_->setUniformValue(resolutionUniform_,
+                            QVector2D(width() * dpr, height() * dpr));
   program_->setUniformValue(viewMinUniform_, QVector2D(xMin_, yMin_));
   program_->setUniformValue(viewMaxUniform_, QVector2D(xMax_, yMax_));
   program_->setUniformValue(nUniform_, n_);

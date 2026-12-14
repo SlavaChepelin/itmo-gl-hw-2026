@@ -10,13 +10,12 @@ uniform float uRotSpeed;
 out vec4 out_col;
 
 void main() {
-    float pixelX = gl_FragCoord.x;
-    float pixelY = gl_FragCoord.y;
-    float uvx = pixelX / uResolution.x;
-    float uvy = pixelY / uResolution.y;
+    // Same mapping as Window::screenToWorld (Qt y grows downward)
+    float u = gl_FragCoord.x / uResolution.x;
+    float v = 1.0 - gl_FragCoord.y / uResolution.y;
 
-    float zr = uViewMin.x + (uvx - 0.0) / (1.0 - 0.0) * (uViewMax.x - uViewMin.x);
-    float zi = uViewMin.y + (uvy - 0.0) / (1.0 - 0.0) * (uViewMax.y - uViewMin.y);
+    float zr = uViewMin.x + u * (uViewMax.x - uViewMin.x);
+    float zi = uViewMax.y - v * (uViewMax.y - uViewMin.y);
 
     vec2 z1;
     z1.x = zi;
