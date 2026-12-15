@@ -31,6 +31,50 @@ Window::Window()
 Window::~Window()
 {
     program_.reset();
+    markerProgram_.reset();
+}
+
+void Window::initLightMarkers()
+{
+    const float point[] = {0.f, 0.f, 0.f};
+
+    markerProgram_ = std::make_unique<QOpenGLShaderProgram>(this);
+    markerProgram_->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/marker.vs");
+    markerProgram_->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/marker.fs");
+    if (!markerProgram_->link()) {
+        qDebug() << "Ошибка линковки marker:" << markerProgram_->log();
+    }
+
+    markerMvpUniform_ = markerProgram_->uniformLocation("mvp");
+    markerColorUniform_ = markerProgram_->uniformLocation("color");
+
+    markerVao_.create();
+    markerVao_.bind();
+    markerVbo_.create();
+    markerVbo_.bind();
+    markerVbo_.allocate(point, sizeof(point));
+    markerProgram_->bind();
+    markerProgram_->enableAttributeArray(0);
+    markerProgram_->setAttributeBuffer(0, GL_FLOAT, 0, 3);
+    markerProgram_->release();
+    markerVao_.release();
+    markerVbo_.release();
+
+    glEnable(GL_PROGRAM_POINT_SIZE);
+}
+
+void Window::drawLightMarker(const QVector3D &pos, const QVector3D &color)
+{
+    QMatrix4x4 model;
+    model.translate(pos);
+
+    markerProgram_->bind();
+    markerProgram_->setUniformValue(markerMvpUniform_, projection_ * view_ * model);
+    markerProgram_->setUniformValue(markerColorUniform_, color);
+    markerVao_.bind();
+    glDrawArrays(GL_POINTS, 0, 1);
+    markerVao_.release();
+    markerProgram_->release();
 }
 
 void Window::onInit()
@@ -51,7 +95,7 @@ void Window::onInit()
 
     gltfmodel_ = std::make_unique<GltfModel>();
     GltfLoader loader = GltfLoader();
-    int result = loader.loadModel(*gltfmodel_, ":/models/floating_fox.glb");
+    int result = loader.loadModel(*gltfmodel_, ":/models/portal_gun.glb");
     if (result != 0) {
         qDebug() << "Ошибка загрузки модели";
     }
@@ -66,10 +110,17 @@ void Window::onInit()
     projectionUniform_ = program_->uniformLocation("projection");
 
     viewPosUniform_ = program_->uniformLocation("view_pos");
-    lightPosUniform_ = program_->uniformLocation("light_pos");
-    lightColorUniform_ = program_->uniformLocation("light_color");
 
-    program_->setUniformValue(lightColorUniform_, QVector3D(1.0f, 1.0f, 0.8f));
+    dirLightDirUniform_ = program_->uniformLocation("dir_light_dir");
+    dirLightColorUniform_ = program_->uniformLocation("dir_light_color");
+
+    spotPosUniform_ = program_->uniformLocation("spot_pos");
+    spotDirUniform_ = program_->uniformLocation("spot_dir");
+    spotColorUniform_ = program_->uniformLocation("spot_color");
+    spotInnerUniform_ = program_->uniformLocation("spot_inner");
+    spotOuterUniform_ = program_->uniformLocation("spot_outer");
+
+    initLightMarkers();
 
     // Start timer for animation (if needed)
     timer_.start();
@@ -129,7 +180,17 @@ void Window::onRender()
 
     model_.setToIdentity();
     model_.translate(0, 0, -1.5);
-    model_.rotate(90, 1, 0, 0);
+
+    QVector3D modelCenter(0.f, 0.f, -1.5f);
+
+    QVector3D dirLightDir(-0.5f, -1.0f, -0.2f);
+    QVector3D dirLightColor(1.0f, 0.9f, 0.5f);
+    QVector3D dirMarkerPos = modelCenter - dirLightDir.normalized() * 2.0f;
+
+    float spotAngle = time * 1.0f;
+    QVector3D spotPos(std::cos(spotAngle) * 1.8f, 1.0f, std::sin(spotAngle) * 1.8f - 1.5f);
+    QVector3D spotDir = (modelCenter - spotPos).normalized();
+    QVector3D spotColor(0.4f, 0.7f, 1.5f);
 
     // Bind shader program
     program_->bind();
@@ -141,14 +202,21 @@ void Window::onRender()
 
     program_->setUniformValue(viewPosUniform_, cameraPos_);
 
-    if (animated_) {
-        float lightXPos = std::sin(time * 2.0f);
-        program_->setUniformValue(lightPosUniform_, QVector3D(lightXPos, -0.5f, 0.0f));
-    }
+    program_->setUniformValue(dirLightDirUniform_, dirLightDir);
+    program_->setUniformValue(dirLightColorUniform_, dirLightColor);
+
+    program_->setUniformValue(spotPosUniform_, spotPos);
+    program_->setUniformValue(spotDirUniform_, spotDir);
+    program_->setUniformValue(spotColorUniform_, spotColor);
+    program_->setUniformValue(spotInnerUniform_, std::cos(20.f * pi / 180.f));
+    program_->setUniformValue(spotOuterUniform_, std::cos(40.f * pi / 180.f));
 
     program_->release();
 
     gltfmodel_->onRender(*program_);
+
+    drawLightMarker(dirMarkerPos, QVector3D(1.0f, 0.85f, 0.2f));
+    drawLightMarker(spotPos, QVector3D(0.3f, 0.7f, 1.0f));
 
     if (animated_)
         update();

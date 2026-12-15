@@ -2,6 +2,8 @@
     <qresource prefix="/">
         <file>shaders/template.fs</file>
         <file>shaders/template.vs</file>
+        <file>shaders/marker.fs</file>
+        <file>shaders/marker.vs</file>
         <file>models/christmas_village.glb</file>
         <file>models/coliseum.glb</file>
         <file>models/portal_gun.glb</file>

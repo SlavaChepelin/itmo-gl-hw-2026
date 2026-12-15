@@ -31,9 +31,19 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
+    void initLightMarkers();
+    void drawLightMarker(const QVector3D &pos, const QVector3D &color);
+
     GLint viewPosUniform_ = -1;
-    GLint lightPosUniform_ = -1;
-    GLint lightColorUniform_ = -1;
+
+    GLint dirLightDirUniform_ = -1;
+    GLint dirLightColorUniform_ = -1;
+
+    GLint spotPosUniform_ = -1;
+    GLint spotDirUniform_ = -1;
+    GLint spotColorUniform_ = -1;
+    GLint spotInnerUniform_ = -1;
+    GLint spotOuterUniform_ = -1;
 
     GLint modelUniform_ = -1;
     GLint viewUniform_ = -1;
@@ -48,18 +58,20 @@ private:
 
     std::unique_ptr<GltfModel> gltfmodel_;
 
-    QOpenGLBuffer vbo_{QOpenGLBuffer::Type::VertexBuffer};
-    QOpenGLBuffer ibo_{QOpenGLBuffer::Type::IndexBuffer};
-    QOpenGLVertexArrayObject vao_;
-
     std::unique_ptr<QOpenGLShaderProgram> program_;
+
+    std::unique_ptr<QOpenGLShaderProgram> markerProgram_;
+    QOpenGLVertexArrayObject markerVao_;
+    QOpenGLBuffer markerVbo_{QOpenGLBuffer::Type::VertexBuffer};
+    GLint markerMvpUniform_ = -1;
+    GLint markerColorUniform_ = -1;
 
     bool animated_ = true;
 
     // camera
-    QVector3D cameraPos_ = QVector3D(0.f, 0.f, 0.f);
+    QVector3D cameraPos_ = QVector3D(0.f, 0.5f, 2.5f);
     float yaw_ = -90.f;
-    float pitch_ = 0.f;
+    float pitch_ = -10.f;
 
     bool keyW_ = false;
     bool keyA_ = false;
