@@ -26,6 +26,9 @@ add_executable(itmo-gl-hw-2026
     models/portal_gun.glb
     models/floating_fox.glb
     models/autumn.glb
+    models/miyu.glb
+    models/stylized_scene.glb
+    models/ww2_city.glb
 
     shaders/template.fs
     shaders/template.vs

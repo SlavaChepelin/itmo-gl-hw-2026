@@ -9,5 +9,6 @@
         <file>models/portal_gun.glb</file>
         <file>models/floating_fox.glb</file>
         <file>models/autumn.glb</file>
+        <file>models/ww2_city.glb</file>
     </qresource>
 </RCC>

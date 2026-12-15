@@ -123,7 +123,7 @@ void Window::onInit()
 
     gltfmodel_ = std::make_unique<GltfModel>();
     GltfLoader loader = GltfLoader();
-    int result = loader.loadModel(*gltfmodel_, ":/models/portal_gun.glb");
+    int result = loader.loadModel(*gltfmodel_, ":/models/ww2_city.glb");
     if (result != 0) {
         qDebug() << "Ошибка загрузки модели";
     }
@@ -160,7 +160,7 @@ void Window::onInit()
 
     // Еnable depth test and face culling
     glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
 
     // Opaque clear color (Wayland alpha compositing)
     glClearColor(0.f, 0.f, 0.f, 1.0f);
@@ -211,10 +211,10 @@ void Window::onRender()
     view_.lookAt(cameraPos_, cameraPos_ + front, up);
 
     model_.setToIdentity();
-    model_.translate(0, 0, -1.5);
-    model_.scale(0.5f);
+    model_.translate(0, 0, -2.0f);
+    model_.scale(0.7f);
 
-    QVector3D modelCenter(0.f, 0.f, -1.5f);
+    QVector3D modelCenter(0.f, 0.f, -2.0f);
 
     QVector3D dirLightDir(-0.5f, -1.0f, -0.2f);
     QVector3D dirLightColor(1.0f, 0.9f, 0.5f);
