@@ -1,12 +1,21 @@
 #include "window.h"
 
+#include <QGuiApplication>
+#include <QKeyEvent>
 #include <QLabel>
-#include <iostream>
+#include <QMouseEvent>
+
+#include <cmath>
+
+namespace {
+constexpr float pi = 3.14159265f;
+}
 
 Window::Window()
 {
+    setFocusPolicy(Qt::StrongFocus);
     // Add label for FPS
-    auto* fpsLabel = new QLabel("FPS: 0", this);
+    auto *fpsLabel = new QLabel("FPS: 0", this);
     fpsLabel->setStyleSheet("QLabel { color: white; }");
     fpsLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     fpsLabel->adjustSize();
@@ -42,7 +51,7 @@ void Window::onInit()
 
     gltfmodel_ = std::make_unique<GltfModel>();
     GltfLoader loader = GltfLoader();
-    int result = loader.loadModel(*gltfmodel_, ":/models/autumn.glb");
+    int result = loader.loadModel(*gltfmodel_, ":/models/floating_fox.glb");
     if (result != 0) {
         qDebug() << "Ошибка загрузки модели";
     }
@@ -64,6 +73,7 @@ void Window::onInit()
 
     // Start timer for animation (if needed)
     timer_.start();
+    lastTime_ = timer_.elapsed() / 1000.f;
 
     // Еnable depth test and face culling
     glEnable(GL_DEPTH_TEST);
@@ -78,11 +88,48 @@ void Window::onRender()
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    float time = timer_.elapsed() / 1000.f;
+    float dt = time - lastTime_;
+    lastTime_ = time;
+
+    float yawRad = yaw_ * pi / 180.f;
+    float pitchRad = pitch_ * pi / 180.f;
+
+    QVector3D front; // сферические координаты
+    front.setX(std::cos(yawRad) * std::cos(pitchRad));
+    front.setY(std::sin(pitchRad));
+    front.setZ(std::sin(yawRad) * std::cos(pitchRad));
+    front.normalize();
+
+    QVector3D up(0.f, 1.f, 0.f);
+    QVector3D right = QVector3D::crossProduct(front, up).normalized();
+
+    if (dt > 0.05f){
+      dt = 0.05f;
+    }
+    float speed = 2.f * dt;
+    if (keyW_)
+        cameraPos_ += front * speed;
+    if (keyS_)
+        cameraPos_ -= front * speed;
+    if (keyA_)
+        cameraPos_ -= right * speed;
+    if (keyD_)
+        cameraPos_ += right * speed;
+    if (keyUp_)
+        cameraPos_ += up * speed;
+
+    if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier){
+
+      cameraPos_ -= up * speed;
+    }
+
+    view_.setToIdentity();
+    view_.lookAt(cameraPos_, cameraPos_ + front, up);
+
     model_.setToIdentity();
     model_.translate(0, 0, -1.5);
     model_.rotate(90, 1, 0, 0);
-
-    view_.setToIdentity();
 
     // Bind shader program
     program_->bind();
@@ -92,12 +139,11 @@ void Window::onRender()
     program_->setUniformValue(viewUniform_, view_);
     program_->setUniformValue(projectionUniform_, projection_);
 
-    program_->setUniformValue(viewPosUniform_, view_.inverted().column(3).toVector3D());
+    program_->setUniformValue(viewPosUniform_, cameraPos_);
 
     if (animated_) {
-        const float absoluteTime = timer_.elapsed() / 1000.0f;
-        float lightXPos_ = std::sin(absoluteTime * 2.0f);
-        program_->setUniformValue(lightPosUniform_, QVector3D(lightXPos_, -0.5f, 0.0f));
+        float lightXPos = std::sin(time * 2.0f);
+        program_->setUniformValue(lightPosUniform_, QVector3D(lightXPos, -0.5f, 0.0f));
     }
 
     program_->release();
@@ -114,10 +160,79 @@ void Window::onResize(const size_t width, const size_t height)
     glViewport(0, 0, static_cast<GLint>(width), static_cast<GLint>(height));
 
     // Configure matrix
-    const auto aspect = static_cast<float>(width) / static_cast<float>(height);
+    const auto aspect = (float)width / (float)(height ? height : 1);
     const auto zNear = 0.1f;
     const auto zFar = 100.0f;
     const auto fov = 60.0f;
     projection_.setToIdentity();
     projection_.perspective(fov, aspect, zNear, zFar);
+}
+
+void Window::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_W) keyW_ = true;
+    if (event->key() == Qt::Key_A) keyA_ = true;
+    if (event->key() == Qt::Key_S) keyS_ = true;
+    if (event->key() == Qt::Key_D) keyD_ = true;
+    if (event->key() == Qt::Key_Space) keyUp_ = true;
+
+    QOpenGLWidget::keyPressEvent(event);
+}
+
+void Window::keyReleaseEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_W){
+        keyW_ = false;
+    }
+    if (event->key() == Qt::Key_A){
+        keyA_ = false;
+    }
+    if (event->key() == Qt::Key_S){
+        keyS_ = false;
+    }
+    if (event->key() == Qt::Key_D){
+        keyD_ = false;
+    }
+    if (event->key() == Qt::Key_Space){
+        keyUp_ = false;
+    }
+
+    QOpenGLWidget::keyReleaseEvent(event);
+}
+
+void Window::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        looking_ = true;
+        setCursor(Qt::BlankCursor);
+        QPoint center(width() / 2, height() / 2);
+        QCursor::setPos(mapToGlobal(center));
+        lastMousePos_ = center;
+    }
+    QOpenGLWidget::mousePressEvent(event);
+}
+
+void Window::mouseMoveEvent(QMouseEvent *event)
+{
+    if (looking_) {
+        QPoint center(width() / 2, height() / 2);
+        QPoint delta = event->pos() - center;
+
+        if (!delta.isNull()) {
+            yaw_ += delta.x() * 0.15f;
+            pitch_ -= delta.y() * 0.15f;
+
+            QCursor::setPos(mapToGlobal(center));
+        }
+    }
+    QOpenGLWidget::mouseMoveEvent(event);
+}
+
+void Window::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        looking_ = false;
+        unsetCursor();
+    }
+    QOpenGLWidget::mouseReleaseEvent(event);
 }
