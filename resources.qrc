@@ -5,5 +5,7 @@
         <file>models/christmas_village.glb</file>
         <file>models/coliseum.glb</file>
         <file>models/portal_gun.glb</file>
+        <file>models/floating_fox.glb</file>
+        <file>models/autumn.glb</file>
     </qresource>
 </RCC>

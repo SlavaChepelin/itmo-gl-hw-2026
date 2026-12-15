@@ -24,6 +24,8 @@ add_executable(itmo-gl-hw-2026
     models/christmas_village.glb
     models/coliseum.glb
     models/portal_gun.glb
+    models/floating_fox.glb
+    models/autumn.glb
 
     shaders/template.fs
     shaders/template.vs

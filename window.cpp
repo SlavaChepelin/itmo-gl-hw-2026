@@ -38,10 +38,11 @@ void Window::onInit()
     // models/christmas_village.glb
     // models/coliseum.glb
     // models/portal_gun.glb
+    // models/floating_fox.glb
 
     gltfmodel_ = std::make_unique<GltfModel>();
     GltfLoader loader = GltfLoader();
-    int result = loader.loadModel(*gltfmodel_, ":/models/portal_gun.glb");
+    int result = loader.loadModel(*gltfmodel_, ":/models/autumn.glb");
     if (result != 0) {
         qDebug() << "Ошибка загрузки модели";
     }
@@ -68,7 +69,8 @@ void Window::onInit()
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 
-    // Clear all FBO buffers
+    // Opaque clear color (Wayland alpha compositing)
+    glClearColor(0.f, 0.f, 0.f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 

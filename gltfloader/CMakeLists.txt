@@ -25,6 +25,8 @@ target_include_directories(gltfloader PUBLIC
 )
 
 add_subdirectory(tinygltf)
+# tinygltf is static; need PIC to link into shared gltfloader
+set_property(TARGET tinygltf PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(gltfloader PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::OpenGLWidgets tinygltf)
 
 target_compile_definitions(gltfloader PRIVATE GLTFLOADER_LIBRARY)
