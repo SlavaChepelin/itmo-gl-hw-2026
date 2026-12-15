@@ -4,13 +4,16 @@ in vec3 frag_norm;
 in vec3 frag_pos;
 
 uniform vec3 view_pos;
+uniform float ambient_strength;
 
 uniform vec3 dir_light_dir;
 uniform vec3 dir_light_color;
+uniform float dir_intensity;
 
 uniform vec3 spot_pos;
 uniform vec3 spot_dir;
 uniform vec3 spot_color;
+uniform float spot_intensity;
 uniform float spot_inner;
 uniform float spot_outer;
 
@@ -38,15 +41,15 @@ void main()
         normal = -normal;
     }
 
-    vec3 result = 0.2 * frag_color;
+    vec3 result = ambient_strength * frag_color;
 
     vec3 dir_L = normalize(-dir_light_dir);
-    result += diffuse_specular(dir_L, dir_light_color, normal, view_dir, frag_color);
+    result += diffuse_specular(dir_L, dir_light_color, normal, view_dir, frag_color) * dir_intensity;
 
     vec3 spot_L = normalize(spot_pos - frag_pos);
     float theta = dot(spot_L, normalize(-spot_dir));
-    float spot_intensity = clamp((theta - spot_outer) / (spot_inner - spot_outer), 0.0, 1.0);
-    result += diffuse_specular(spot_L, spot_color, normal, view_dir, frag_color) * spot_intensity;
+    float cone = clamp((theta - spot_outer) / max(spot_inner - spot_outer, 0.001), 0.0, 1.0);
+    result += diffuse_specular(spot_L, spot_color, normal, view_dir, frag_color) * cone * spot_intensity;
 
     out_col = vec4(result, 1.0);
 }

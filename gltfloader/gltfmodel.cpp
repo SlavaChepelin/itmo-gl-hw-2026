@@ -21,23 +21,21 @@ void GltfModel::onInit(QOpenGLShaderProgram &program)
     ibo_.allocate(indexData_.data(), static_cast<int>(indexData_.size()));
     vbo_.allocate(vertexData_.data(), static_cast<int>(vertexData_.size()));
 
-    int attributeIndex = 0;
-    for (const auto &[key, value] : attributeSettings_) {
-        std::cout << "Attribute " << key << std::endl;
-        std::cout << "  offset: " << value.offset << std::endl;
-        std::cout << "  stride: " << value.stride << std::endl;
-        std::cout << "  componentCount: " << value.componentCount << std::endl;
-        std::cout << "  componentType: " << value.componentType << std::endl;
-
-        program.enableAttributeArray(attributeIndex);
-        program.setAttributeBuffer(attributeIndex,
+    auto bindAttr = [&](const std::string &name, int location) {
+        auto it = attributeSettings_.find(name);
+        if (it == attributeSettings_.end())
+            return;
+        const auto &value = it->second;
+        std::cout << "Attribute " << name << " -> loc " << location << std::endl;
+        program.enableAttributeArray(location);
+        program.setAttributeBuffer(location,
                                    value.componentType,
                                    value.offset,
                                    value.componentCount,
                                    value.stride);
-
-        ++attributeIndex;
-    }
+    };
+    bindAttr("NORMAL", 0);
+    bindAttr("POSITION", 1);
 
     trs_.setToIdentity();
     u_trs_ = program.uniformLocation("trs");

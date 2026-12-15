@@ -11,6 +11,8 @@
 #include <QPoint>
 #include <QVector3D>
 
+#include <memory>
+
 class Window : public OpenGLWidget
 {
     Q_OBJECT
@@ -38,7 +40,6 @@ private:
 
     GLint dirLightDirUniform_ = -1;
     GLint dirLightColorUniform_ = -1;
-
     GLint spotPosUniform_ = -1;
     GLint spotDirUniform_ = -1;
     GLint spotColorUniform_ = -1;
@@ -56,6 +57,11 @@ private:
     QMatrix4x4 view_;
     QMatrix4x4 projection_;
 
+    GLint dirIntensityUniform_ = -1;
+    GLint spotIntensityUniform_ = -1;
+    GLint ambientUniform_ = -1;
+    GLint morphUniform_ = -1;
+
     std::unique_ptr<GltfModel> gltfmodel_;
 
     std::unique_ptr<QOpenGLShaderProgram> program_;
@@ -67,6 +73,12 @@ private:
     GLint markerColorUniform_ = -1;
 
     bool animated_ = true;
+
+    float morph_ = 0.f;
+    float ambient_ = 0.2f;
+    float dirIntensity_ = 1.f;
+    float spotIntensity_ = 1.f;
+    float spotOuterDeg_ = 40.f;
 
     // camera
     QVector3D cameraPos_ = QVector3D(0.f, 0.5f, 2.5f);
