@@ -34,6 +34,11 @@ add_executable(itmo-gl-hw-2026
     shaders/template.vs
     shaders/marker.fs
     shaders/marker.vs
+    shaders/quad.vs
+    shaders/ssao.vs
+    shaders/ssao.fs
+    shaders/blur.fs
+    shaders/compose.fs
 
     resources.qrc
     openglwidget.h openglwidget.cpp

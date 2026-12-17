@@ -4,6 +4,11 @@
         <file>shaders/template.vs</file>
         <file>shaders/marker.fs</file>
         <file>shaders/marker.vs</file>
+        <file>shaders/quad.vs</file>
+        <file>shaders/ssao.vs</file>
+        <file>shaders/ssao.fs</file>
+        <file>shaders/blur.fs</file>
+        <file>shaders/compose.fs</file>
         <file>models/christmas_village.glb</file>
         <file>models/coliseum.glb</file>
         <file>models/portal_gun.glb</file>

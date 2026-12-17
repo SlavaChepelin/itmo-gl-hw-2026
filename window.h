@@ -12,6 +12,7 @@
 #include <QVector3D>
 
 #include <memory>
+#include <vector>
 
 class Window : public OpenGLWidget
 {
@@ -19,7 +20,7 @@ class Window : public OpenGLWidget
 
 public:
     Window();
-    ~Window();
+    ~Window() override;
 
     void onInit() override;
     void onRender() override;
@@ -35,6 +36,8 @@ protected:
 private:
     void initLightMarkers();
     void drawLightMarker(const QVector3D &pos, const QVector3D &color);
+    void initSsao();
+    void resizeSsao(int w, int h);
 
     GLint viewPosUniform_ = -1;
 
@@ -93,4 +96,24 @@ private:
 
     bool looking_ = false;
     QPoint lastMousePos_;
+
+    std::unique_ptr<QOpenGLShaderProgram> ssaoProg_;
+    std::unique_ptr<QOpenGLShaderProgram> composeProg_;
+    QOpenGLVertexArrayObject quadVao_;
+    QOpenGLBuffer quadVbo_{QOpenGLBuffer::Type::VertexBuffer};
+    GLuint sceneFbo_ = 0;
+    GLuint colorTex_ = 0;
+    GLuint depthTex_ = 0;
+    GLuint ssaoFbo_ = 0;
+    GLuint ssaoTex_ = 0;
+    std::unique_ptr<QOpenGLShaderProgram> blurProg_;
+    GLuint blurFbo_ = 0;
+    GLuint blurTex_ = 0;
+    int blurRadius_ = 2;
+    int fbW_ = 0;
+    int fbH_ = 0;
+    std::vector<QVector3D> kernel_;
+    int ssaoSamples_ = 32;
+    float ssaoRadius_ = 0.2f;
+    int showAo_ = 0;
 };

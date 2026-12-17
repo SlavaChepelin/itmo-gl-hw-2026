@@ -7,9 +7,11 @@
 #include <QSlider>
 
 #include <cmath>
+#include <random>
 
 namespace {
 constexpr float pi = 3.14159265f;
+constexpr int kKernel = 64;
 }
 
 Window::Window()
@@ -54,10 +56,26 @@ Window::Window()
     makeSlider(80, 0, 200, 100, "направленный свет", [this](int v) { dirIntensity_ = v / 100.f; });
     makeSlider(105, 0, 200, 100, "сила прожектора", [this](int v) { spotIntensity_ = v / 100.f; });
     makeSlider(130, 10, 80, 40, "угол прожектора", [this](int v) { spotOuterDeg_ = float(v); });
+    makeSlider(160, 8, 64, 32, "SSAO сэмплы", [this](int v) { ssaoSamples_ = v; });
+    makeSlider(185, 5, 200, 20, "SSAO радиус", [this](int v) { ssaoRadius_ = v / 100.f; });
+    makeSlider(210, 0, 8, 2, "blur радиус", [this](int v) { blurRadius_ = v; });
+    makeSlider(235, 0, 1, 0, "debug SSAO", [this](int v) { showAo_ = v; });
 }
 
 Window::~Window()
 {
+    makeCurrent();
+    auto delFbo = [this](GLuint &f) { if (f) { glDeleteFramebuffers(1, &f); f = 0; } };
+    auto delTex = [this](GLuint &t) { if (t) { glDeleteTextures(1, &t); t = 0; } };
+    delFbo(sceneFbo_);
+    delFbo(ssaoFbo_);
+    delFbo(blurFbo_);
+    delTex(colorTex_);
+    delTex(depthTex_);
+    delTex(ssaoTex_);
+    delTex(blurTex_);
+    doneCurrent();
+
     program_.reset();
     markerProgram_.reset();
 }
@@ -103,6 +121,111 @@ void Window::drawLightMarker(const QVector3D &pos, const QVector3D &color)
     glDrawArrays(GL_POINTS, 0, 1);
     markerVao_.release();
     markerProgram_->release();
+}
+
+void Window::initSsao()
+{
+    const float quad[] = {
+        -1, -1, 0,  1, -1, 0,  1, 1, 0,
+        -1, -1, 0,  1,  1, 0, -1, 1, 0,
+    };
+    quadVao_.create();
+    quadVao_.bind();
+    quadVbo_.create();
+    quadVbo_.bind();
+    quadVbo_.allocate(quad, sizeof(quad));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+    quadVao_.release();
+
+    std::mt19937 rng(1);
+    std::uniform_real_distribution<float> u(-1.f, 1.f), u01(0.f, 1.f);
+    kernel_.resize(kKernel);
+    for (int i = 0; i < kKernel; ++i) {
+        QVector3D v(u(rng), u(rng), u01(rng));
+        v.normalize();
+        v *= u01(rng);
+        float s = float(i) / float(kKernel);
+        v *= (0.1f + 0.9f * s * s);
+        kernel_[size_t(i)] = v;
+    }
+
+    ssaoProg_ = std::make_unique<QOpenGLShaderProgram>(this);
+    ssaoProg_->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/ssao.vs");
+    ssaoProg_->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/ssao.fs");
+    if (!ssaoProg_->link()) {
+        qDebug() << "Ошибка линковки SSAO:" << ssaoProg_->log();
+    }
+
+    blurProg_ = std::make_unique<QOpenGLShaderProgram>(this);
+    blurProg_->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/quad.vs");
+    blurProg_->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/blur.fs");
+    if (!blurProg_->link()) {
+        qDebug() << "Ошибка линковки blur:" << blurProg_->log();
+    }
+
+    composeProg_ = std::make_unique<QOpenGLShaderProgram>(this);
+    composeProg_->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/quad.vs");
+    composeProg_->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/compose.fs");
+    if (!composeProg_->link()) {
+        qDebug() << "Ошибка линковки compose:" << composeProg_->log();
+    }
+}
+
+void Window::resizeSsao(int w, int h)
+{
+    if (w <= 0 || h <= 0 || (w == fbW_ && h == fbH_ && sceneFbo_)) {
+      return;
+    }
+    fbW_ = w;
+    fbH_ = h;
+
+    auto delFbo = [this](GLuint &f) { if (f) { glDeleteFramebuffers(1, &f); f = 0; } };
+    delFbo(sceneFbo_);
+    delFbo(ssaoFbo_);
+    delFbo(blurFbo_);
+
+    auto delTex = [this](GLuint &t) { if (t) { glDeleteTextures(1, &t); t = 0; } };
+    delTex(colorTex_);
+    delTex(depthTex_);
+    delTex(ssaoTex_);
+    delTex(blurTex_);
+
+    auto makeColor = [this](GLuint &t) {
+        glGenTextures(1, &t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, fbW_, fbH_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    };
+
+    makeColor(colorTex_);
+    glGenTextures(1, &depthTex_);
+    glBindTexture(GL_TEXTURE_2D, depthTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, fbW_, fbH_, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    glGenFramebuffers(1, &sceneFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTex_, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex_, 0);
+
+    makeColor(ssaoTex_);
+    glGenFramebuffers(1, &ssaoFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, ssaoFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoTex_, 0);
+
+    makeColor(blurTex_);
+    glGenFramebuffers(1, &blurFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, blurFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, blurTex_, 0);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
 }
 
 void Window::onInit()
@@ -153,6 +276,8 @@ void Window::onInit()
     spotOuterUniform_ = program_->uniformLocation("spot_outer");
 
     initLightMarkers();
+    initSsao();
+    resizeSsao(int(width() * devicePixelRatioF()), int(height() * devicePixelRatioF()));
 
     // Start timer for animation (if needed)
     timer_.start();
@@ -169,8 +294,6 @@ void Window::onInit()
 
 void Window::onRender()
 {
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
     float time = timer_.elapsed() / 1000.f;
     float dt = time - lastTime_;
     lastTime_ = time;
@@ -228,6 +351,13 @@ void Window::onRender()
     float spotOuter = std::cos(spotOuterDeg_ * pi / 180.f);
     float spotInner = std::cos((spotOuterDeg_ * 0.5f) * pi / 180.f);
 
+    resizeSsao(int(width() * devicePixelRatioF()), int(height() * devicePixelRatioF()));
+
+    glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo_);
+    glViewport(0, 0, fbW_, fbH_);
+    glEnable(GL_DEPTH_TEST);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
     program_->bind();
 
     // Update uniform values
@@ -256,6 +386,56 @@ void Window::onRender()
     drawLightMarker(dirMarkerPos, QVector3D(1.0f, 0.85f, 0.2f));
     drawLightMarker(spotPos, QVector3D(0.3f, 0.7f, 1.0f));
 
+    glDisable(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, ssaoFbo_);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    const float aspect = float(width()) / float(height() ? height() : 1);
+    const float tanHalfFov = std::tan(60.f * pi / 180.f * 0.5f);
+
+    ssaoProg_->bind();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, depthTex_);
+    ssaoProg_->setUniformValue("gDepthMap", 0);
+    ssaoProg_->setUniformValue("gProj", projection_);
+    ssaoProg_->setUniformValue("gInvProj", projection_.inverted());
+    ssaoProg_->setUniformValue("gTexel", QVector2D(1.f / float(fbW_), 1.f / float(fbH_)));
+    ssaoProg_->setUniformValue("gSampleRad", ssaoRadius_);
+    ssaoProg_->setUniformValue("gKernelSize", ssaoSamples_);
+    ssaoProg_->setUniformValue("gAspectRatio", aspect);
+    ssaoProg_->setUniformValue("gTanHalfFOV", tanHalfFov);
+    for (int i = 0; i < kKernel; ++i) {
+      ssaoProg_->setUniformValue(qPrintable(QString("gKernel[%1]").arg(i)),
+                                 kernel_[size_t(i)]);
+    } quadVao_.bind();
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    ssaoProg_->release();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, blurFbo_);
+    glClear(GL_COLOR_BUFFER_BIT);
+    blurProg_->bind();
+    glBindTexture(GL_TEXTURE_2D, ssaoTex_);
+    blurProg_->setUniformValue("ssao_tex", 0);
+    blurProg_->setUniformValue("texel", QVector2D(1.f / float(fbW_), 1.f / float(fbH_)));
+    blurProg_->setUniformValue("radius", blurRadius_);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    blurProg_->release();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+    glViewport(0, 0, fbW_, fbH_);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    composeProg_->bind();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, colorTex_);
+    composeProg_->setUniformValue("color_tex", 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, blurTex_);
+    composeProg_->setUniformValue("ao_tex", 1);
+    composeProg_->setUniformValue("show_ao", showAo_);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    quadVao_.release();
+    composeProg_->release();
+
     if (animated_)
         update();
 }
@@ -272,6 +452,8 @@ void Window::onResize(const size_t width, const size_t height)
     const auto fov = 60.0f;
     projection_.setToIdentity();
     projection_.perspective(fov, aspect, zNear, zFar);
+
+    resizeSsao(int(width * devicePixelRatioF()), int(height * devicePixelRatioF()));
 }
 
 void Window::keyPressEvent(QKeyEvent *event)
