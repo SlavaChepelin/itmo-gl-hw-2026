@@ -24,9 +24,21 @@ add_executable(itmo-gl-hw-2026
     models/christmas_village.glb
     models/coliseum.glb
     models/portal_gun.glb
+    models/floating_fox.glb
+    models/autumn.glb
+    models/miyu.glb
+    models/stylized_scene.glb
+    models/ww2_city.glb
 
     shaders/template.fs
     shaders/template.vs
+    shaders/marker.fs
+    shaders/marker.vs
+    shaders/quad.vs
+    shaders/ssao.vs
+    shaders/ssao.fs
+    shaders/blur.fs
+    shaders/compose.fs
 
     resources.qrc
     openglwidget.h openglwidget.cpp

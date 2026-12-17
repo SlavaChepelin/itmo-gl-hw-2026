@@ -53,3 +53,5 @@ Help students with their submission is the main goal of this repository. Do not 
 - Since we link with Qt dynamically don't forget to add `<qt-path>/<abi-arch>/bin` and `<qt-path>/<abi-arch>/plugins/platforms` to `PATH` variable.
 
 https://github.com/sadads1337/mse-gl-hw-template
+
+- смена 
